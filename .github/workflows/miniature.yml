@@ -1,0 +1,39 @@
+name: Miniature
+# Ogni volta che arrivano foto nuove crea le versioni leggere (mini e media).
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/mini/**"
+      - "**/media/**"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: miniature
+  cancel-in-progress: false
+jobs:
+  miniature:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pillow
+      # git non conserva le date dei file: le miniature già presenti vengono rifatte solo se mancano
+      - run: python .github/scripts/miniature.py . --solo-mancanti
+      - name: Salva
+        run: |
+          git config user.name "miniature-bot"
+          git config user.email "miniature-bot@users.noreply.github.com"
+          git add -A -- '*/mini/*' '*/media/*'
+          if git diff --cached --quiet; then echo "niente di nuovo"; exit 0; fi
+          git commit -q -m "Miniature aggiornate"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i*5))
+          done
+          exit 1
